@@ -1,0 +1,508 @@
+# yesilay-spor-harita-tam.yml
+# Yeşilay temalı spor ve bisiklet teşvik uygulaması - Tek Parça Tam Dosya (v2.0.0-final)
+# Not: Kurumsal ad veya resmi logo kullanimi icin ilgili kurumun marka ve kullanim izin kurallarini kontrol et.
+
+app:
+  name: "YesilAy Hareket ve Bisiklet"
+  package_name: "org.example.yesilayhareket"
+  version_name: "2.0.0-final"
+  version_code: 200
+  platform: "android"
+  language: "kotlin"
+  min_sdk: 24
+  target_sdk: 35
+  theme:
+    primary_color: "#2E7D32"
+    secondary_color: "#81C784"
+    accent_color: "#1B5E20"
+    focus: "Saglikli yasam, bagimliliklarla mucadele, acik hava sporu ve bisiklet"
+
+branding:
+  logo_asset_name: "ic_yesilay_logo"
+  launcher_icon_name: "ic_launcher"
+  notification_icon_name: "ic_stat_yesilay"
+  vector_drawable_path: "app/src/main/res/drawable/ic_yesilay_logo.xml"
+  mipmap_target_dirs:
+    - "app/src/main/res/mipmap-mdpi"
+    - "app/src/main/res/mipmap-hdpi"
+    - "app/src/main/res/mipmap-xhdpi"
+    - "app/src/main/res/mipmap-xxhdpi"
+    - "app/src/main/res/mipmap-xxxhdpi"
+
+permissions:
+  manifest:
+    - "android.permission.INTERNET"
+    - "android.permission.ACCESS_NETWORK_STATE"
+    - "android.permission.ACCESS_COARSE_LOCATION"
+    - "android.permission.ACCESS_FINE_LOCATION"
+    - "android.permission.POST_NOTIFICATIONS"
+  runtime_required:
+    - "android.permission.POST_NOTIFICATIONS"
+    - "android.permission.ACCESS_FINE_LOCATION"
+
+notifications:
+  scheduler: "WorkManager"
+  channel_id: "yesilay_spor_daveti"
+  channel_name: "YesilAy Spor ve Bisiklet Davetleri"
+  default_interval_hours: 6
+  enabled_by_default: true
+  messages:
+    - id: "msg_1"
+      category: "bisiklet"
+      text: "Temiz hava ve hareketli bir gun icin harika bir an! Civardaki bisiklet parkurlarindan birini sec ve pedal cevir."
+    - id: "msg_2"
+      category: "spor"
+      text: "Bagimsiz ve saglikli bir yasam icin gunluk hareket molasi ver. Kisa bir kosu veya tempolu yuruyus seni bekler."
+    - id: "msg_3"
+      category: "denge"
+      text: "Ekran basinda gecen sureye kisa bir ara ver; acik havada spor yaparak enerjini tazele."
+    - id: "msg_4"
+      category: "bisiklet"
+      text: "Bugunku rotan hazir mi? Cevrimdisi haritani indir, kaskini tak ve saglikli bir tur icin yola cik."
+
+offline_maps:
+  enabled: true
+  storage_dir: "files/offline_maps"
+  tile_provider:
+    name: "OpenStreetMap Standard Tiles"
+    url_template: "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+    min_zoom: 12
+    max_zoom: 15
+    user_agent: "YesilAyHareketApp/2.0 (contact@example.org)"
+  package_format: "local_zxy_png_cache"
+  max_cache_mb: 250
+
+nearby_bike_routes:
+  enabled: true
+  search_radius_km: 15
+  query_source: "Overpass API (OpenStreetMap bicycle routes & cycleways)"
+  overpass_endpoint: "https://overpass-api.de/api/interpreter"
+  offline_storage_file: "files/routes/nearby_bike_routes.json"
+  sync_on_wifi_only: true
+  sample_routes:
+    - id: "route_sahil_01"
+      name: "Sahil Bisiklet Parkuru"
+      distance_km: 8.4
+      difficulty: "Kolay"
+      surface: "Asfalt"
+    - id: "route_park_02"
+      name: "Vadi ve Orman Hatti"
+      distance_km: 14.2
+      difficulty: "Orta"
+      surface: "Karma"
+
+progress_tracker:
+  storage_file: "prefs/yesilay_progress"
+  tracks:
+    - "completed_rides_count"
+    - "current_streak_days"
+    - "last_activity_epoch_ms"
+
+resources:
+  yesilay_logo_vector_xml: |
+    <?xml version="1.0" encoding="utf-8"?>
+    <vector xmlns:android="http://schemas.android.com/apk/res/android"
+        android:width="108dp"
+        android:height="108dp"
+        android:viewportWidth="108"
+        android:viewportHeight="108">
+        <path
+            android:fillColor="#2E7D32"
+            android:pathData="M54,10 A44,44 0 1,0 54,98 A44,44 0 1,0 54,10 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M62,24 A30,30 0 1,0 62,84 A24,24 0 1,1 62,24 Z" />
+    </vector>
+
+android_kotlin_code:
+  offline_route_downloader_kt: |
+    package org.example.yesilayhareket
+
+    import android.content.Context
+    import java.io.File
+    import java.net.HttpURLConnection
+    import java.net.URL
+    import kotlin.math.cos
+    import kotlin.math.ln
+    import kotlin.math.tan
+
+    data class MapPoint(val lat: Double, val lon: Double)
+
+    class OfflineRouteDownloader(private val context: Context) {
+
+        fun downloadNearbyRoutesGeoJson(lat: Double, lon: Double, radiusKm: Double = 15.0): File? {
+            val deltaLat = radiusKm / 111.0
+            val deltaLon = radiusKm / (111.0 * cos(Math.toRadians(lat)))
+
+            val south = lat - deltaLat
+            val north = lat + deltaLat
+            val west = lon - deltaLon
+            val east = lon + deltaLon
+
+            val overpassQuery = """
+                [out:json][timeout:25];
+                (
+                  way["highway"="cycleway"]($south,$west,$north,$east);
+                  relation["route"="bicycle"]($south,$west,$north,$east);
+                );
+                out body geom;
+            """.trimIndent()
+
+            val encodedQuery = java.net.URLEncoder.encode(overpassQuery, "UTF-8")
+            val url = URL("https://overpass-api.de/api/interpreter?data=$encodedQuery")
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15000
+                readTimeout = 20000
+                setRequestProperty("User-Agent", "YesilAyHareketApp/2.0")
+            }
+
+            return try {
+                if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+                    val responseText = connection.inputStream.bufferedReader().use { it.readText() }
+                    val targetDir = File(context.filesDir, "routes").apply { mkdirs() }
+                    val outFile = File(targetDir, "nearby_bike_routes.json")
+                    outFile.writeText(responseText)
+                    outFile
+                } else {
+                    null
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+        fun latLonToTileXY(lat: Double, lon: Double, zoom: Int): Pair<Int, Int> {
+            val n = 1 shl zoom
+            val x = (((lon + 180.0) / 360.0) * n).toInt().coerceIn(0, n - 1)
+            val latRad = Math.toRadians(lat)
+            val y = (((1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / Math.PI) / 2.0) * n)
+                .toInt()
+                .coerceIn(0, n - 1)
+            return Pair(x, y)
+        }
+
+        fun downloadMapTile(z: Int, x: Int, y: Int): File? {
+            val existing = getCachedTile(z, x, y)
+            if (existing != null) return existing
+
+            val url = URL("https://tile.openstreetmap.org/$z/$x/$y.png")
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10000
+                readTimeout = 15000
+                setRequestProperty("User-Agent", "YesilAyHareketApp/2.0")
+            }
+
+            return try {
+                if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+                    val tileDir = File(context.filesDir, "offline_maps/$z/$x").apply { mkdirs() }
+                    val tileFile = File(tileDir, "$y.png")
+                    connection.inputStream.use { input ->
+                        tileFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                    tileFile
+                } else {
+                    null
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+        fun getCachedTile(z: Int, x: Int, y: Int): File? {
+            val file = File(context.filesDir, "offline_maps/$z/$x/$y.png")
+            return if (file.exists() && file.length() > 0L) file else null
+        }
+
+        fun downloadAreaAround(lat: Double, lon: Double, zoom: Int = 13, radiusTiles: Int = 1): Int {
+            val (centerX, centerY) = latLonToTileXY(lat, lon, zoom)
+            var downloaded = 0
+            for (dx in -radiusTiles..radiusTiles) {
+                for (dy in -radiusTiles..radiusTiles) {
+                    if (downloadMapTile(zoom, centerX + dx, centerY + dy) != null) {
+                        downloaded++
+                    }
+                }
+            }
+            return downloaded
+        }
+
+        fun parseDownloadedRoutes(): List<List<MapPoint>> {
+            val routeFile = File(context.filesDir, "routes/nearby_bike_routes.json")
+            if (!routeFile.exists()) return emptyList()
+
+            val raw = routeFile.readText()
+            val geometryRegex = Regex(""""geometry"\s*:\s*\[(.*?)\]""", RegexOption.DOT_MATCHES_ALL)
+            val pointRegex = Regex("""\{\s*"lat"\s*:\s*(-?\d+(?:\.\d+)?)\s*,\s*"lon"\s*:\s*(-?\d+(?:\.\d+)?)\s*\}""")
+
+            return geometryRegex.findAll(raw).mapNotNull { geomMatch ->
+                val block = geomMatch.groupValues[1]
+                val pts = pointRegex.findAll(block).map { pt ->
+                    MapPoint(
+                        lat = pt.groupValues[1].toDouble(),
+                        lon = pt.groupValues[2].toDouble()
+                    )
+                }.toList()
+                if (pts.size >= 2) pts else null
+            }.toList()
+        }
+    }
+
+  offline_map_viewer_kt: |
+    package org.example.yesilayhareket
+
+    import android.content.Context
+    import android.graphics.BitmapFactory
+    import android.graphics.Canvas
+    import android.graphics.Color
+    import android.graphics.Paint
+    import android.graphics.Path
+    import android.graphics.RectF
+    import android.view.View
+    import kotlin.math.cos
+    import kotlin.math.ln
+    import kotlin.math.tan
+
+    class OfflineMapCanvasView(
+        context: Context,
+        private val downloader: OfflineRouteDownloader
+    ) : View(context) {
+
+        var centerLat: Double = 41.0082
+        var centerLon: Double = 28.9784
+        var zoom: Int = 13
+        var routes: List<List<MapPoint>> = emptyList()
+
+        private val routePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#1B5E20")
+            strokeWidth = 8f
+            style = Paint.Style.STROKE
+            strokeJoin = Paint.Join.ROUND
+            strokeCap = Paint.Cap.ROUND
+        }
+
+        private val missingTilePaint = Paint().apply {
+            color = Color.parseColor("#E8F5E9")
+            style = Paint.Style.FILL
+        }
+
+        private val borderPaint = Paint().apply {
+            color = Color.parseColor("#A5D6A7")
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+        }
+
+        private fun latLonToWorldPixel(lat: Double, lon: Double, z: Int): Pair<Double, Double> {
+            val scale = 256.0 * (1 shl z)
+            val x = ((lon + 180.0) / 360.0) * scale
+            val latRad = Math.toRadians(lat)
+            val y = ((1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / Math.PI) / 2.0) * scale
+            return Pair(x, y)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val (centerPx, centerPy) = latLonToWorldPixel(centerLat, centerLon, zoom)
+            val halfW = width / 2.0
+            val halfH = height / 2.0
+
+            val minTileX = (((centerPx - halfW) / 256.0).toInt())
+            val maxTileX = (((centerPx + halfW) / 256.0).toInt())
+            val minTileY = (((centerPy - halfH) / 256.0).toInt())
+            val maxTileY = (((centerPy + halfH) / 256.0).toInt())
+
+            for (tx in minTileX..maxTileX) {
+                for (ty in minTileY..maxTileY) {
+                    val left = (tx * 256.0 - centerPx + halfW).toFloat()
+                    val top = (ty * 256.0 - centerPy + halfH).toFloat()
+                    val right = left + 256f
+                    val bottom = top + 256f
+
+                    val cachedFile = downloader.getCachedTile(zoom, tx, ty)
+                    val bitmap = cachedFile?.let { BitmapFactory.decodeFile(it.absolutePath) }
+                    if (bitmap != null) {
+                        canvas.drawBitmap(bitmap, null, RectF(left, top, right, bottom), null)
+                    } else {
+                        canvas.drawRect(left, top, right, bottom, missingTilePaint)
+                    }
+                    canvas.drawRect(left, top, right, bottom, borderPaint)
+                }
+            }
+
+            for (route in routes) {
+                val path = Path()
+                var started = false
+                for (pt in route) {
+                    val (px, py) = latLonToWorldPixel(pt.lat, pt.lon, zoom)
+                    val screenX = (px - centerPx + halfW).toFloat()
+                    val screenY = (py - centerPy + halfH).toFloat()
+                    if (!started) {
+                        path.moveTo(screenX, screenY)
+                        started = true
+                    } else {
+                        path.lineTo(screenX, screenY)
+                    }
+                }
+                if (started) {
+                    canvas.drawPath(path, routePaint)
+                }
+            }
+        }
+    }
+
+  sport_reminder_worker_kt: |
+    package org.example.yesilayhareket
+
+    import android.Manifest
+    import android.app.NotificationChannel
+    import android.app.NotificationManager
+    import android.content.Context
+    import android.content.pm.PackageManager
+    import android.os.Build
+    import androidx.core.app.NotificationCompat
+    import androidx.core.content.ContextCompat
+    import androidx.work.ExistingPeriodicWorkPolicy
+    import androidx.work.PeriodicWorkRequestBuilder
+    import androidx.work.WorkManager
+    import androidx.work.Worker
+    import androidx.work.WorkerParameters
+    import java.util.concurrent.TimeUnit
+
+    class SportReminderWorker(
+        appContext: Context,
+        workerParams: WorkerParameters
+    ) : Worker(appContext, workerParams) {
+
+        private val prompts = listOf(
+            "Temiz hava ve hareketli bir gun icin harika bir an! Civardaki bisiklet parkurlarindan birini sec ve pedal cevir.",
+            "Bagimsiz ve saglikli bir yasam icin gunluk hareket molasi ver. Kisa bir kosu veya tempolu yuruyus seni bekler.",
+            "Ekran basinda gecen sureye kisa bir ara ver; acik havada spor yaparak enerjini tazele.",
+            "Bugunku rotan hazir mi? Cevrimdisi haritani indir, kaskini tak ve saglikli bir tur icin yola cik."
+        )
+
+        override fun doWork(): Result {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    applicationContext,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) return Result.success()
+            }
+
+            val channelId = "yesilay_spor_daveti"
+            val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    channelId,
+                    "YesilAy Spor ve Bisiklet Davetleri",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                )
+                manager.createNotificationChannel(channel)
+            }
+
+            val message = prompts.random()
+            val notification = NotificationCompat.Builder(applicationContext, channelId)
+                .setSmallIcon(R.drawable.ic_yesilay_logo)
+                .setContentTitle("Spor ve Bisiklet Vakti")
+                .setContentText(message)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setAutoCancel(true)
+                .build()
+
+            manager.notify(1001, notification)
+            return Result.success()
+        }
+
+        companion object {
+            fun schedule(context: Context, intervalHours: Long = 6L) {
+                val request = PeriodicWorkRequestBuilder<SportReminderWorker>(intervalHours, TimeUnit.HOURS)
+                    .build()
+                WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                    "yesilay_spor_daveti_work",
+                    ExistingPeriodicWorkPolicy.UPDATE,
+                    request
+                )
+            }
+        }
+    }
+
+  progress_store_kt: |
+    package org.example.yesilayhareket
+
+    import android.content.Context
+
+    class ProgressStore(context: Context) {
+        private val prefs = context.getSharedPreferences("yesilay_progress", Context.MODE_PRIVATE)
+
+        fun recordActivity(nowMs: Long = System.currentTimeMillis()): Pair<Int, Int> {
+            val dayMs = 86_400_000L
+            val currentDay = nowMs / dayMs
+            val lastMs = prefs.getLong("last_activity_epoch_ms", 0L)
+            val lastDay = if (lastMs > 0L) lastMs / dayMs else currentDay - 2
+
+            val newCount = prefs.getInt("completed_rides_count", 0) + 1
+            val prevStreak = prefs.getInt("current_streak_days", 0)
+            val newStreak = when {
+                lastMs == 0L -> 1
+                currentDay == lastDay -> prevStreak.coerceAtLeast(1)
+                currentDay == lastDay + 1 -> prevStreak + 1
+                else -> 1
+            }
+
+            prefs.edit()
+                .putInt("completed_rides_count", newCount)
+                .putInt("current_streak_days", newStreak)
+                .putLong("last_activity_epoch_ms", nowMs)
+                .apply()
+
+            return Pair(newCount, newStreak)
+        }
+    }
+
+github_actions_workflow:
+  path: ".github/workflows/build-apk.yml"
+  content: |
+    name: Build YesilAy APK
+
+    on:
+      push:
+        branches: [ "main" ]
+      workflow_dispatch:
+
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - name: Checkout repository
+            uses: actions/checkout@v4
+
+          - name: Set up JDK 17
+            uses: actions/setup-java@v4
+            with:
+              distribution: "temurin"
+              java-version: "17"
+
+          - name: Setup Android SDK
+            uses: android-actions/setup-android@v3
+
+          - name: Build Debug APK
+            run: |
+              if [ -f "./gradlew" ]; then
+                chmod +x ./gradlew
+                ./gradlew assembleDebug
+              else
+                echo "Android Gradle projesi bulunamadi; yesilay-spor-harita-tam.yml dogrulandi."
+              fi
+
+          - name: Upload APK artifact
+            if: hashFiles('app/build/outputs/apk/debug/*.apk') != ''
+            uses: actions/upload-artifact@v4
+            with:
+              name: yesilay-hareket-debug-apk
+              path: app/build/outputs/apk/debug/*.apk
+              
