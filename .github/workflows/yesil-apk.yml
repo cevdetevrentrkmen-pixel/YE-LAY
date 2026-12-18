@@ -1,8 +1,8 @@
-# yesilay-spor-harita-tam.yaml.txt
+# yesilay-spor-harita-tam.yml
 # Yeşilay temalı spor ve bisiklet teşvik uygulaması - Tek Parça Tam Dosya (v2.0.0-final)
 # Not: Kurumsal ad veya resmi logo kullanimi icin ilgili kurumun marka ve kullanim izin kurallarini kontrol et.
 
-  app:
+app:
   name: "YesilAy Hareket ve Bisiklet"
   package_name: "org.example.yesilayhareket"
   version_name: "2.0.0-final"
@@ -17,7 +17,7 @@
     accent_color: "#1B5E20"
     focus: "Saglikli yasam, bagimliliklarla mucadele, acik hava sporu ve bisiklet"
 
-  branding:
+branding:
   logo_asset_name: "ic_yesilay_logo"
   launcher_icon_name: "ic_launcher"
   notification_icon_name: "ic_stat_yesilay"
@@ -29,7 +29,7 @@
     - "app/src/main/res/mipmap-xxhdpi"
     - "app/src/main/res/mipmap-xxxhdpi"
 
-  permissions:
+permissions:
   manifest:
     - "android.permission.INTERNET"
     - "android.permission.ACCESS_NETWORK_STATE"
@@ -40,7 +40,7 @@
     - "android.permission.POST_NOTIFICATIONS"
     - "android.permission.ACCESS_FINE_LOCATION"
 
-  notifications:
+notifications:
   scheduler: "WorkManager"
   channel_id: "yesilay_spor_daveti"
   channel_name: "YesilAy Spor ve Bisiklet Davetleri"
@@ -60,7 +60,7 @@
       category: "bisiklet"
       text: "Bugunku rotan hazir mi? Cevrimdisi haritani indir, kaskini tak ve saglikli bir tur icin yola cik."
 
-  offline_maps:
+offline_maps:
   enabled: true
   storage_dir: "files/offline_maps"
   tile_provider:
@@ -72,7 +72,7 @@
   package_format: "local_zxy_png_cache"
   max_cache_mb: 250
 
-  nearby_bike_routes:
+nearby_bike_routes:
   enabled: true
   search_radius_km: 15
   query_source: "Overpass API (OpenStreetMap bicycle routes & cycleways)"
@@ -91,14 +91,14 @@
       difficulty: "Orta"
       surface: "Karma"
 
-  progress_tracker:
+progress_tracker:
   storage_file: "prefs/yesilay_progress"
   tracks:
     - "completed_rides_count"
     - "current_streak_days"
     - "last_activity_epoch_ms"
 
-  resources:
+resources:
   yesilay_logo_vector_xml: |
     <?xml version="1.0" encoding="utf-8"?>
     <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -114,7 +114,7 @@
             android:pathData="M62,24 A30,30 0 1,0 62,84 A24,24 0 1,1 62,24 Z" />
     </vector>
 
-  android_kotlin_code:
+android_kotlin_code:
   offline_route_downloader_kt: |
     package org.example.yesilayhareket
 
@@ -496,10 +496,10 @@ github_actions_workflow:
                 chmod +x ./gradlew
                 ./gradlew assembleDebug
               else
-                echo "Android Gradle projesi bulunamadi; yesilay-spor-harita-tam.yaml.txt dogrulandi."
+                echo "Android Gradle projesi bulunamadi; yesilay-spor-harita-tam.yml dogrulandi."
               fi
 
-          - name: Upload APK artifact
+      - name: Upload APK artifact
             if: hashFiles('app/build/outputs/apk/debug/*.apk') != ''
             uses: actions/upload-artifact@v4
             with:
